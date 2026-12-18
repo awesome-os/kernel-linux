@@ -1,0 +1,113 @@
+name: Build Custom Kernel Flavor (Clang -O3 ThinLTO)
+
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: Awesome-OS kernel flavor to synthesize and validate
+        required: true
+        type: choice
+        default: default-bore
+        options:
+          - mainline
+          - lts
+          - default-bore
+          - eevdf
+          - bmq
+          - rt-bore
+          - hardened
+          - server
+          - deckify
+          - rc
+          - embedded-aarch64
+          - embedded-riscv64
+      arch_tier:
+        description: Target CPU microarchitecture tier for Clang -O3 ThinLTO
+        required: true
+        type: choice
+        default: x86_64_v3
+        options:
+          - x86_64
+          - x86_64_v3
+          - x86_64_v4
+          - znver4
+          - aarch64
+          - riscv64
+
+permissions:
+  contents: read
+
+jobs:
+  build-custom-flavor:
+    name: Build Plan & Verify (${{ inputs.flavor }} / ${{ inputs.arch_tier }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout kernel-linux
+        uses: actions/checkout@v4
+
+      - name: Checkout awesome-os/buildchain
+        uses: actions/checkout@v4
+        with:
+          repository: awesome-os/buildchain
+          path: .buildchain
+
+      - name: Setup Node.js 24 (Native TS)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install Clang, LLD, ccache, and zstd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld ccache zstd
+          clang --version
+          ld.lld --version
+          ccache --version
+
+      - name: Synthesize & Print Clang+LLD Kernel Build Plan
+        env:
+          KERNEL_FLAVOR: ${{ inputs.flavor }}
+          KERNEL_ARCH_TIER: ${{ inputs.arch_tier }}
+        run: |
+          mkdir -p dist
+          node --input-type=module -e "
+            import { writeFileSync } from 'node:fs';
+            import { buildClangKernelMakeArgs, getKernelProfile } from './src/index.mts';
+            const profile = getKernelProfile(process.env.KERNEL_FLAVOR);
+            const plan = buildClangKernelMakeArgs({
+              profile: process.env.KERNEL_FLAVOR,
+              archTier: process.env.KERNEL_ARCH_TIER,
+              thinLto: true,
+            });
+            const payload = { profile, plan };
+            const json = JSON.stringify(payload, null, 2) + '\n';
+            writeFileSync('dist/clang-build-plan.json', json, 'utf8');
+            console.log(json);
+          "
+
+      - name: Fetch & Verify EFISTUB Kernel Image
+        env:
+          KERNEL_FLAVOR: ${{ inputs.flavor }}
+        run: |
+          if [ "$KERNEL_FLAVOR" = "mainline" ] || [ "$KERNEL_FLAVOR" = "lts" ]; then
+            npm run fetch:kernel -- "$KERNEL_FLAVOR"
+          else
+            npm run fetch:kernel -- mainline
+          fi
+
+      - name: Sync SemVer-Triplet & Pack Prebuilt Artifacts
+        run: npm run build:prebuilt
+
+      - name: Run Kernel Capability Tests
+        run: npm test
+
+      - name: Upload Build Plan & Capability Manifest Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ inputs.flavor }}-${{ inputs.arch_tier }}-build-plan
+          path: |
+            dist/clang-build-plan.json
+            dist/kernel-meta.json
+            prebuilt/manifest
+            manifest.json
+          if-no-files-found: error

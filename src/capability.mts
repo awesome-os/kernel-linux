@@ -6,9 +6,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  buildClangKernelMakeArgs,
   buildKernelCmdline,
   getKernelProfile,
+  listKernelProfiles,
   verifyLinuxEfistubImage,
+  type ClangKernelMakeArgsOptions,
   type KernelCmdlineOptions,
   type KernelProfileName,
 } from './index.mts';
@@ -22,6 +25,8 @@ export const capabilityManifest = JSON.parse(
 export function createKernelLinuxCapability() {
   return {
     'kernel.profile': (name?: KernelProfileName) => getKernelProfile(name),
+    'kernel.listProfiles': () => listKernelProfiles(),
+    'kernel.clangMakeArgs': (opts?: ClangKernelMakeArgsOptions) => buildClangKernelMakeArgs(opts),
     'kernel.cmdline': (opts?: KernelCmdlineOptions) => buildKernelCmdline(opts),
     'kernel.verifyImage': (bytes: Uint8Array) => verifyLinuxEfistubImage(bytes),
     'kernel.efistubArgs': (opts?: KernelCmdlineOptions & { initrdPath?: string }) => ({

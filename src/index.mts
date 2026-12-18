@@ -2,21 +2,57 @@
  * @file src/index.mts
  * @description Awesome-OS Linux Kernel Capability (`io.github.awesome-os.kernel-linux`).
  *
- * Provides deterministic kernel profiles (`mainline` / `lts`), zero-flicker
- * EFISTUB kernel command-line synthesis for `awesome-os/ttfx-bootloader`, and
- * binary `bzImage` PE/EFISTUB (`MZ` + `HdrS`) verification.
+ * Provides deterministic kernel profiles across mainline, LTS, full CachyOS
+ * scheduler/workload parity, and embedded ARM64/RISC-V targets, Clang `-O3`
+ * ThinLTO make-flag synthesis, zero-flicker EFISTUB kernel command-line
+ * generation for `awesome-os/ttfx-bootloader`, and binary `bzImage` PE/EFISTUB
+ * (`MZ` + `HdrS`) verification.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export type KernelProfileName = 'mainline' | 'lts';
+export type KernelProfileName =
+  | 'mainline'
+  | 'lts'
+  | 'default-bore'
+  | 'eevdf'
+  | 'bmq'
+  | 'rt-bore'
+  | 'hardened'
+  | 'server'
+  | 'deckify'
+  | 'rc'
+  | 'embedded-aarch64'
+  | 'embedded-riscv64';
+
+export type KernelArch = 'x86_64' | 'aarch64' | 'riscv64';
+
+export type KernelArchTier =
+  | 'x86_64'
+  | 'x86_64_v3'
+  | 'x86_64_v4'
+  | 'znver4'
+  | 'aarch64'
+  | 'riscv64';
+
+export type KernelScheduler = 'eevdf' | 'bore' | 'bmq' | 'rt-bore';
+export type KernelPreemptMode = 'dynamic' | 'full' | 'voluntary' | 'rt';
+export type KernelCompilerToolchain = 'gcc' | 'clang-thinlto';
 
 export interface KernelProfile {
   name: KernelProfileName;
   upstreamPackage: string;
   archRepo: string;
-  arch: 'x86_64' | 'aarch64';
+  arch: KernelArch;
+  scheduler: KernelScheduler;
+  schedExt: boolean;
+  preempt: KernelPreemptMode;
+  tickRateHz: 300 | 500 | 1000;
+  defaultCompiler: KernelCompilerToolchain;
+  defaultArchTier: KernelArchTier;
+  supportedArchTiers: KernelArchTier[];
+  configFragments: string[];
   useCase: string;
   mirrorBase: string;
 }
@@ -25,6 +61,23 @@ export interface KernelConfigFile {
   defaultProfile: KernelProfileName;
   requiredConfigs: string[];
   profiles: Record<KernelProfileName, KernelProfile>;
+}
+
+export interface ClangKernelMakeArgsOptions {
+  profile?: KernelProfileName;
+  archTier?: KernelArchTier;
+  thinLto?: boolean;
+}
+
+export interface ClangKernelMakeArgsResult {
+  profile: KernelProfileName;
+  archTier: KernelArchTier;
+  linuxArch: 'x86_64' | 'arm64' | 'riscv';
+  march: string;
+  thinLto: boolean;
+  makeArgs: string[];
+  kconfigFlags: string[];
+  command: string;
 }
 
 export interface KernelCmdlineOptions {
@@ -42,6 +95,21 @@ export interface KernelImageVerification {
   byteLength: number;
 }
 
+interface ArchTierBuildSpec {
+  linuxArch: 'x86_64' | 'arm64' | 'riscv';
+  march: string;
+  crossCompile?: string;
+}
+
+const ARCH_TIER_SPECS: Record<KernelArchTier, ArchTierBuildSpec> = {
+  x86_64: { linuxArch: 'x86_64', march: 'x86-64' },
+  x86_64_v3: { linuxArch: 'x86_64', march: 'x86-64-v3' },
+  x86_64_v4: { linuxArch: 'x86_64', march: 'x86-64-v4' },
+  znver4: { linuxArch: 'x86_64', march: 'znver4' },
+  aarch64: { linuxArch: 'arm64', march: 'armv8-a', crossCompile: 'aarch64-linux-gnu-' },
+  riscv64: { linuxArch: 'riscv', march: 'rv64gc', crossCompile: 'riscv64-linux-gnu-' },
+};
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const KERNEL_CONFIG: KernelConfigFile = JSON.parse(
   readFileSync(join(root, 'kernel.config.json'), 'utf8'),
@@ -50,7 +118,74 @@ export const KERNEL_CONFIG: KernelConfigFile = JSON.parse(
 export function getKernelProfile(name: KernelProfileName = KERNEL_CONFIG.defaultProfile): KernelProfile {
   const p = KERNEL_CONFIG.profiles[name];
   if (!p) throw new Error(`Unknown kernel profile: ${name}`);
-  return { ...p };
+  return {
+    ...p,
+    supportedArchTiers: [...p.supportedArchTiers],
+    configFragments: [...p.configFragments],
+  };
+}
+
+export function listKernelProfiles(): KernelProfile[] {
+  return (Object.keys(KERNEL_CONFIG.profiles) as KernelProfileName[]).map((name) =>
+    getKernelProfile(name),
+  );
+}
+
+/**
+ * Synthesizes deterministic Clang `-O3` + LLD (`LLVM=1 LLVM_IAS=1`) make flags
+ * and Kconfig fragments for any Awesome-OS kernel flavor and CPU microarchitecture tier.
+ */
+export function buildClangKernelMakeArgs(
+  opts: ClangKernelMakeArgsOptions = {},
+): ClangKernelMakeArgsResult {
+  const resolvedProfile = getKernelProfile(opts.profile ?? KERNEL_CONFIG.defaultProfile);
+  const archTier = opts.archTier ?? resolvedProfile.defaultArchTier;
+  const tierSpec = ARCH_TIER_SPECS[archTier];
+  if (!tierSpec) {
+    throw new Error(`Unknown kernel architecture tier: ${String(archTier)}`);
+  }
+
+  const thinLto = opts.thinLto ?? true;
+  const makeArgs: string[] = [
+    'LLVM=1',
+    'LLVM_IAS=1',
+    'CC=clang',
+    'LD=ld.lld',
+    `ARCH=${tierSpec.linuxArch}`,
+    `KCFLAGS=-O3 -march=${tierSpec.march}`,
+  ];
+  if (tierSpec.crossCompile) {
+    makeArgs.push(`CROSS_COMPILE=${tierSpec.crossCompile}`);
+  }
+  if (thinLto) {
+    makeArgs.push('LTO=thin');
+  }
+
+  const kconfigSet = new Set<string>(
+    KERNEL_CONFIG.requiredConfigs.map((cfg) => (cfg.includes('=') ? cfg : `${cfg}=y`)),
+  );
+  for (const fragment of resolvedProfile.configFragments) {
+    if (!thinLto && fragment === 'CONFIG_LTO_CLANG_THIN=y') continue;
+    kconfigSet.add(fragment);
+  }
+  if (thinLto) {
+    kconfigSet.add('CONFIG_LTO_CLANG_THIN=y');
+  }
+
+  const command = `make ${makeArgs
+    .map((arg) => (arg.includes(' ') ? `'${arg}'` : arg))
+    .join(' ')}`;
+
+  return {
+    profile: resolvedProfile.name,
+    archTier,
+    linuxArch: tierSpec.linuxArch,
+    march: tierSpec.march,
+    thinLto,
+    makeArgs,
+    kconfigFlags: [...kconfigSet],
+    command,
+  };
 }
 
 /**

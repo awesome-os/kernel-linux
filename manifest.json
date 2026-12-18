@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.awesome-os.kernel-linux",
   "name": "Awesome-OS Linux Kernel Capability",
-  "version": "0.0.0-t96d8a782.8cd4afeb.714ec0be.0",
+  "version": "0.0.0-t20c89123.c67b9e4d.141ea64a.0",
   "license": "Apache-2.0",
   "author": "awesome-os",
-  "description": "Mainline & LTS Linux kernel (Arch linux / linux-lts) packaged as a SHA-256-pinned Awesome-OS Native Capability with EFISTUB, DRM/KMS, io_uring, overlayfs, erofs, and VirtIO support.",
+  "description": "Awesome-OS Linux kernel Native Capability with 12 flavors (mainline, LTS, CachyOS-parity BORE/EEVDF/BMQ/RT-BORE/hardened/server/deckify/rc, embedded ARM64/RISC-V), Clang -O3 ThinLTO build synthesis, EFISTUB, DRM/KMS, io_uring, overlayfs, erofs, and VirtIO support.",
   "kinds": [
     "driver",
     "service"
@@ -18,6 +18,8 @@
   ],
   "provides": [
     "kernel.profile",
+    "kernel.listProfiles",
+    "kernel.clangMakeArgs",
     "kernel.cmdline",
     "kernel.verifyImage",
     "kernel.efistubArgs"
@@ -29,8 +31,8 @@
   },
   "prebuilt": "prebuilt/manifest",
   "triplet": {
-    "abi": "96d8a782",
-    "signature": "8cd4afeb",
-    "impl": "714ec0be"
+    "abi": "20c89123",
+    "signature": "c67b9e4d",
+    "impl": "141ea64a"
   }
 }
