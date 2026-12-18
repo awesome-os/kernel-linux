@@ -1,0 +1,89 @@
+name: Auto-Maintain Triplet Manifests & Kernel Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'kernel.config.json'
+      - 'manifest.json'
+      - 'scripts/**'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Kernel profile to fetch (mainline or lts)'
+        required: false
+        default: 'mainline'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-maintain-kernel-linux
+  cancel-in-progress: false
+
+jobs:
+  maintain-and-release:
+    name: Fetch Verified Arch Kernel, Sync Triplet & Publish Release
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout awesome-os/buildchain
+        uses: actions/checkout@v4
+        with:
+          repository: awesome-os/buildchain
+          path: .buildchain
+
+      - name: Setup Node.js 24 (Native TS)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install zstd & Fetch Verified Arch Linux Kernel
+        run: |
+          sudo apt-get update && sudo apt-get install -y zstd
+          node scripts/fetch-arch-kernel.mts "${{ github.event.inputs.profile || 'mainline' }}"
+
+      - name: Compute SemVer-Triplet & Pack Prebuilt OCI Layers
+        id: prebuilt
+        run: |
+          OUT=$(node scripts/build-prebuilt.mts --pack)
+          echo "$OUT"
+          TAG=$(node -e "console.log(JSON.parse(process.argv[1]).tag)" "$OUT")
+          VER=$(node -e "console.log(JSON.parse(process.argv[1]).version)" "$OUT")
+          SHA=$(node -e "console.log(JSON.parse(process.argv[1]).sha256)" "$OUT")
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Tests
+        run: npm test
+
+      - name: Auto-Commit Triplet Manifest Sync
+        run: |
+          git config user.name "awesome-os-bot"
+          git config user.email "bot@awesome-os.dev"
+          if ! git diff --quiet package.json manifest.json prebuilt/manifest; then
+            git add package.json manifest.json prebuilt/manifest
+            git commit -m "chore(manifest): sync triplet ${{ steps.prebuilt.outputs.version }} [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Publish GitHub Release with Verified vmlinuz-linux & OCI Layers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.prebuilt.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" prebuilt/manifest dist/vmlinuz-linux dist/kernel-meta.json dist/oci-image-manifest.json dist/SHA256SUMS.txt dist/*.oci.json --clobber
+          else
+            gh release create "$TAG" \
+              prebuilt/manifest dist/vmlinuz-linux dist/kernel-meta.json dist/oci-image-manifest.json dist/SHA256SUMS.txt dist/*.oci.json \
+              --title "Awesome-OS Linux Kernel $TAG" \
+              --notes "Auto-maintained SemVer-Triplet Arch Linux kernel release (\`${{ steps.prebuilt.outputs.version }}\`, OCI SHA-256 \`${{ steps.prebuilt.outputs.sha256 }}\`)."
+          fi

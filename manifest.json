@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.awesome-os.kernel-linux",
+  "name": "Awesome-OS Linux Kernel Capability",
+  "version": "0.0.0-t96d8a782.8cd4afeb.714ec0be.0",
+  "license": "Apache-2.0",
+  "author": "awesome-os",
+  "description": "Mainline & LTS Linux kernel (Arch linux / linux-lts) packaged as a SHA-256-pinned Awesome-OS Native Capability with EFISTUB, DRM/KMS, io_uring, overlayfs, erofs, and VirtIO support.",
+  "kinds": [
+    "driver",
+    "service"
+  ],
+  "isolation": "native-abi",
+  "osCaps": [
+    "PROACTOR_NATIVE_IO",
+    "OUTPUTS",
+    "GPU_SURFACE_EXPORT"
+  ],
+  "provides": [
+    "kernel.profile",
+    "kernel.cmdline",
+    "kernel.verifyImage",
+    "kernel.efistubArgs"
+  ],
+  "requires": [],
+  "entryPoints": {
+    "main": "src/index.mts",
+    "capability": "src/capability.mts"
+  },
+  "prebuilt": "prebuilt/manifest",
+  "triplet": {
+    "abi": "96d8a782",
+    "signature": "8cd4afeb",
+    "impl": "714ec0be"
+  }
+}

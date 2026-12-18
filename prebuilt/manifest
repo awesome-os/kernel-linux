@@ -1,0 +1,12 @@
+# Release OCI layers for awesome-os/kernel-linux (data-only, SHA-256 pinned)
+# Auto-maintained via SemVer-Triplet Algebra: 0.0.0-t96d8a782.8cd4afeb.714ec0be.0
+abi=96d8a782
+signature=8cd4afeb
+impl=714ec0be
+version=0.0.0-t96d8a782.8cd4afeb.714ec0be.0
+release=https://github.com/awesome-os/kernel-linux/releases/download/v0.0.0-t96d8a782.8cd4afeb.714ec0be.0
+source_commit=0000000000000000000000000000000000000000
+win32_x86_64=e740a79998f35dfea0d82d9090a496c4121216f842793c3c41ac611e19ec59d2
+linux_x86_64=e740a79998f35dfea0d82d9090a496c4121216f842793c3c41ac611e19ec59d2
+linux_aarch64=e740a79998f35dfea0d82d9090a496c4121216f842793c3c41ac611e19ec59d2
+darwin_arm64=e740a79998f35dfea0d82d9090a496c4121216f842793c3c41ac611e19ec59d2

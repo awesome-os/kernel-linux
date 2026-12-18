@@ -1,0 +1,16 @@
+{
+  "name": "@awesome-os/kernel-linux",
+  "version": "0.0.0-t96d8a782.8cd4afeb.714ec0be.0",
+  "type": "module",
+  "description": "Awesome-OS Linux Kernel Native Capability (Arch mainline & LTS with EFISTUB, DRM/KMS, io_uring, overlayfs, VirtIO)",
+  "exports": {
+    ".": "./src/index.mts",
+    "./capability": "./src/capability.mts"
+  },
+  "scripts": {
+    "test": "node --test tests/kernel-linux.test.mts",
+    "fetch:kernel": "node scripts/fetch-arch-kernel.mts",
+    "build:prebuilt": "node scripts/build-prebuilt.mts --pack"
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,32 @@
+{
+  "defaultProfile": "mainline",
+  "requiredConfigs": [
+    "CONFIG_EFI_STUB",
+    "CONFIG_IO_URING",
+    "CONFIG_OVERLAY_FS",
+    "CONFIG_EROFS_FS",
+    "CONFIG_DRM_KMS_HELPER",
+    "CONFIG_VIRTIO_PCI",
+    "CONFIG_VIRTIO_BLK",
+    "CONFIG_VIRTIO_NET",
+    "CONFIG_NVME_CORE"
+  ],
+  "profiles": {
+    "mainline": {
+      "name": "mainline",
+      "upstreamPackage": "linux",
+      "archRepo": "core",
+      "arch": "x86_64",
+      "useCase": "Bare-metal desktops/laptops (AMD/Intel/NVIDIA-open DRM/KMS, Wi-Fi, NVMe) + remote VMs (VirtIO/KVM)",
+      "mirrorBase": "https://geo.mirror.pkgbuild.com/core/os/x86_64"
+    },
+    "lts": {
+      "name": "lts",
+      "upstreamPackage": "linux-lts",
+      "archRepo": "core",
+      "arch": "x86_64",
+      "useCase": "Long-term ABI stability for NVIDIA CUDA GPU nodes & production remote VMs",
+      "mirrorBase": "https://geo.mirror.pkgbuild.com/core/os/x86_64"
+    }
+  }
+}

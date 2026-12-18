@@ -1,0 +1,45 @@
+name: CI — Kernel Capability & EFISTUB Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout kernel-linux
+        uses: actions/checkout@v4
+
+      - name: Checkout awesome-os/buildchain
+        uses: actions/checkout@v4
+        with:
+          repository: awesome-os/buildchain
+          path: .buildchain
+
+      - name: Setup Node.js 24 (Native TS)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install zstd & Fetch Official Arch Mainline Kernel (Ubuntu)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update && sudo apt-get install -y zstd
+          npm run fetch:kernel
+
+      - name: Sync SemVer-Triplet & Pack Prebuilt Artifacts
+        run: npm run build:prebuilt
+
+      - name: Run Kernel Capability Tests
+        run: npm test
